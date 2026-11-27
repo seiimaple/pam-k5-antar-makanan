@@ -20,6 +20,8 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import androidx.lifecycle.viewmodel.compose.viewModel
+import id.ac.itera.pesanantar.ai.AsistenPalsu
+import id.ac.itera.pesanantar.ai.AsistenPesanan
 import id.ac.itera.pesanantar.data.PesananApi
 import id.ac.itera.pesanantar.data.SumberPesananOffline
 import id.ac.itera.pesanantar.db.DriverFactory
@@ -56,7 +58,8 @@ fun AppPreview() = App(
 fun App(
     driverFactory: DriverFactory?,
     apiBaseUrl: String? = null,
-    pemberitahu: Pemberitahu // Parameter baru dari P8
+    pemberitahu: Pemberitahu, // Parameter baru dari P8
+    asisten: AsistenPesanan = AsistenPalsu()
 ) {
     if (driverFactory == null) return
 

@@ -4,5 +4,6 @@
 <dict>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
+	<key>GEMINI_API_KEY</key>
 </dict>
 </plist>
