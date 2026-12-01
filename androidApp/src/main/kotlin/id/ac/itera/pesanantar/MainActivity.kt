@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationManagerCompat
+import id.ac.itera.pesanantar.ai.buatAsisten
 import id.ac.itera.pesanantar.db.DriverFactory
 import id.ac.itera.pesanantar.platform.Pemberitahu
 import id.ac.itera.pesanantar.platform.PemberitahuAndroid
@@ -28,7 +29,8 @@ class MainActivity : ComponentActivity() {
             // 2. Menyuntikkan DriverFactory (dari P7) DAN PemberitahuAndroid (dari P8)
             App(
                 driverFactory = DriverFactory(applicationContext),
-                pemberitahu = PemberitahuAndroid(applicationContext)
+                pemberitahu = PemberitahuAndroid(applicationContext),
+                asisten = buatAsisten(BuildConfig.GEMINI_API_KEY)
             )
         }
     }

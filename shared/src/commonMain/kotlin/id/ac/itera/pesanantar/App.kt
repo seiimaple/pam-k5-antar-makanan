@@ -20,6 +20,8 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import androidx.lifecycle.viewmodel.compose.viewModel
+import id.ac.itera.pesanantar.ai.AsistenPalsu
+import id.ac.itera.pesanantar.ai.AsistenPesanan
 import id.ac.itera.pesanantar.data.PesananApi
 import id.ac.itera.pesanantar.data.SumberPesananOffline
 import id.ac.itera.pesanantar.db.DriverFactory
@@ -34,6 +36,11 @@ import id.ac.itera.pesanantar.ui.LayarDetailPesanan
 import id.ac.itera.pesanantar.ui.LayarProfil
 import id.ac.itera.pesanantar.ui.LayarTambahPesanan
 import id.ac.itera.pesanantar.ui.LayarUtama
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import id.ac.itera.pesanantar.ai.SaranPesanan
+import id.ac.itera.pesanantar.ui.AsistenViewModel
 
 // Struktur data pembantu tanpa icon bawaan
 data class TabItem(
@@ -56,7 +63,8 @@ fun AppPreview() = App(
 fun App(
     driverFactory: DriverFactory?,
     apiBaseUrl: String? = null,
-    pemberitahu: Pemberitahu // Parameter baru dari P8
+    pemberitahu: Pemberitahu, // Parameter baru dari P8
+    asisten: AsistenPesanan = AsistenPalsu()
 ) {
     if (driverFactory == null) return
 
@@ -68,6 +76,8 @@ fun App(
 
     MaterialTheme {
         val nav = rememberNavController()
+
+        var saranDipilih by remember { mutableStateOf<SaranPesanan?>(null) }
 
         // 3 Tab tanpa mendefinisikan icon
         val daftarTab = listOf(
@@ -115,7 +125,14 @@ fun App(
                 }
 
                 composable<RuteAsisten> {
-                    LayarAsisten()
+                    val asistenViewModel = viewModel { AsistenViewModel(asisten) }
+                    LayarAsisten(
+                        vm = asistenViewModel,
+                        onPakaiSaran = { saran ->
+                            saranDipilih = saran
+                            nav.navigate(RuteForm)
+                        }
+                    )
                 }
 
                 composable<RuteProfil> {
@@ -126,6 +143,16 @@ fun App(
                     val beranda = remember(formEntry) { nav.getBackStackEntry<RuteBeranda>() }
                     val daftarViewModel = viewModel(viewModelStoreOwner = beranda) { DaftarViewModel(sumber) }
                     val formViewModel = viewModel { FormPesananViewModel(sumber) }
+
+                    LaunchedEffect(saranDipilih) {
+                        saranDipilih?.let { saran ->
+                            formViewModel.ubahPesanan(saran.pesanan)
+                            formViewModel.ubahLokasiAntar(saran.lokasiAntar)
+                            formViewModel.ubahCatatanKhusus(saran.catatanKhusus)
+                            saranDipilih = null
+                        }
+                    }
+
                     LayarTambahPesanan(
                         formViewModel = formViewModel,
                         onKembali = { nav.popBackStack() },

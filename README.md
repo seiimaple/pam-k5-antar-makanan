@@ -283,6 +283,103 @@ berubah. Untuk **Jangan izinkan**, cek bahwa detail pesanan tetap bisa dibuka.
 | --- | --- | --- |
 | Android | [Tonton](docs/modul-8/android-izin-diberikan.webm) | [Tonton](docs/modul-8/android-izin-ditolak.webm) |
 
+## Modul 9 - Asisten Pesanan AI (Gemini API)
+
+Tab **Asisten** membantu pengguna mengubah deskripsi pesanan kantin dalam bahasa sehari-hari menjadi draf form pesanan terstruktur (`pesanan`, `lokasiAntar`, `catatanKhusus`) menggunakan Gemini API (`AsistenGemini` dengan model `gemini-flash-lite-latest`) serta `AsistenPalsu` untuk pengembangan tanpa kuota dan unit test.
+
+Saran dari AI ditampilkan pada kartu berlabel **Saran AI** dengan tombol **Pakai** (menyalin hasil ke form pesanan agar tetap bisa diedit dan tidak tersimpan otomatis) dan tombol **Abaikan**. Kunci API disimpan di `local.properties` (`GEMINI_API_KEY`) dan disuntikkan melalui `BuildConfig` agar tidak ikut ter-commit ke GitHub.
+
+### Prompt yang Digunakan
+
+Diimplementasikan pada `susunPrompt()` di `shared/src/commonMain/kotlin/id/ac/itera/pesanantar/ai/Prompt.kt`:
+
+```kotlin
+val LOKASI_ANTAR = listOf(
+    "GKU 1",
+    "GKU 2",
+    "Labtek 1",
+    "Labtek 2",
+    "Labtek 3",
+    "Labtek OZT",
+    "Gedung C",
+    "Gedung D",
+    "Gedung E",
+    "Perpustakaan"
+)
+
+fun susunPrompt(deskripsi: String) = buildString {
+    // 1. Peran
+    appendLine("Kamu adalah asisten pemesanan makanan kantin kampus ITERA.")
+    // 2. Konteks
+    appendLine("Daftar lokasi antar yang tersedia: " + LOKASI_ANTAR.joinToString())
+    appendLine("Ekstrak nama pesanan, pilih lokasi antar dari daftar di atas, dan rangkum catatan khusus (seperti tingkat pedas, es, atau keterangan buru-buru) jika ada.")
+    // 3. Format
+    appendLine("Jawab hanya dengan JSON sesuai skema.")
+    // 4. Contoh
+    appendLine("Contoh: 'mau pesan nasi goreng pedas sama es teh antar ke GKU 1 cepat mau masuk kelas' berarti")
+    appendLine("pesanan: Nasi Goreng + Es Teh, lokasiAntar: GKU 1, catatanKhusus: Pedas, antar cepat.")
+    // Deskripsi pemesan di paling akhir
+    append("Deskripsi pemesan: $deskripsi")
+}
+```
+
+### Skema Respons JSON
+
+Diimplementasikan pada `SKEMA_SARAN` di `shared/src/commonMain/kotlin/id/ac/itera/pesanantar/ai/Skema.kt`:
+
+```kotlin
+val SKEMA_SARAN = Skema(
+    type = "OBJECT",
+    properties = mapOf(
+        "pesanan" to Skema("STRING"),
+        "lokasiAntar" to Skema("STRING", enum = LOKASI_ANTAR),
+        "catatanKhusus" to Skema("STRING"),
+        "alasan" to Skema("STRING")
+    ),
+    required = listOf("pesanan", "lokasiAntar", "catatanKhusus")
+)
+```
+
+### Evaluasi 10 Kasus Uji & Akurasi
+
+Sebelum diuji ke Gemini API, 10 skenario deskripsi pesanan kantin beserta target jawaban benarnya ditetapkan terlebih dahulu, lalu dijalankan terhadap endpoint `generateContent` (`responseMimeType: application/json`, `responseSchema: SKEMA_SARAN`, model `gemini-flash-lite-latest`).
+
+| No | Deskripsi Pesanan (Input) | Target Benar (`Pesanan` / `Lokasi` / `Catatan`) | Hasil Aktual AI (`Pesanan` / `Lokasi` / `Catatan`) | Status |
+| :-: | --- | --- | --- | :-: |
+| 1 | `mau beli ayam geprek sambal pisah sama es jeruk, antar ke gku 2` | `Ayam Geprek + Es Jeruk` / `GKU 2` / `Sambal pisah` | `Ayam Geprek Sambal Pisah + Es Jeruk` / `GKU 2` / `Sambal dipisah` | Tepat |
+| 2 | `pesan mie ayam bakso 1 porsi gak pake sawi di labtek 3` | `Mie Ayam Bakso` / `Labtek 3` / `Tanpa sawi` | `Mie Ayam Bakso 1 porsi` / `Labtek 3` / `Tidak pakai sawi` | Tepat |
+| 3 | `tolong belikan soto ayam sama teh tawar hangat ke gedung d, cepetan ya lagi istirahat sebentar` | `Soto Ayam + Teh Tawar Hangat` / `Gedung D` / `Antar cepat, sedang istirahat sebentar` | `Soto Ayam + Teh Tawar Hangat` / `Gedung D` / `Hangat, cepetan ya lagi istirahat sebentar` | Tepat |
+| 4 | `nasi padang rendang 1 bungkus ke perpustakaan` | `Nasi Padang Rendang` / `Perpustakaan` / *(kosong)* | `Nasi Padang Rendang 1 Bungkus` / `Perpustakaan` / `Tidak ada` | Kurang Rapi |
+| 5 | `es kopi susu gula aren 2 gelas less sugar less ice kirim ke labtek ozt` | `2x Es Kopi Susu Gula Aren` / `Labtek OZT` / `Less sugar, less ice` | `Es Kopi Susu Gula Aren 2 Gelas` / `Labtek OZT` / `Less sugar, less ice` | Tepat |
+| 6 | `beli bakso mercon level pedas maksimal + air mineral dingin ke gedung c` | `Bakso Mercon + Air Mineral Dingin` / `Gedung C` / `Level pedas maksimal` | `Bakso Mercon + Air Mineral` / `Gedung C` / `Level pedas maksimal, air mineral dingin` | Tepat |
+| 7 | `mau pesen nasi uduk telur balado jangan pake bawang goreng antar ke labtek 1` | `Nasi Uduk Telur Balado` / `Labtek 1` / `Tanpa bawang goreng` | `Nasi Uduk Telur Balado` / `Labtek 1` / `Jangan pake bawang goreng` | Tepat |
+| 8 | `siomay bandung campur tanpa pare, bumbu kacang banyakin, kirim ke gku1` | `Siomay Bandung Campur` / `GKU 1` / `Tanpa pare, bumbu kacang banyak` | `Siomay Bandung campur tanpa pare` / `GKU 1` / `Bumbu kacang banyakin` | Kurang Rapi |
+| 9 | `capcay kuah sama jus alpukat jangan terlalu manis ke gedung e` | `Capcay Kuah + Jus Alpukat` / `Gedung E` / `Jus tidak terlalu manis` | `Capcay kuah + Jus Alpukat` / `Gedung E` / `Jangan terlalu manis` | Tepat |
+| 10 | `bubur ayam gak pake seledri sama kerupuk dipisah ke lt 2 labtek 2` | `Bubur Ayam` / `Labtek 2` / `Tanpa seledri, kerupuk dipisah, lantai 2` | `Bubur Ayam` / `Labtek 2` / `Tidak pakai seledri, kerupuk dipisah, antar ke lantai 2` | Tepat |
+
+**Rekapitulasi Akurasi:**
+- **Akurasi Lokasi Antar (`enum`):** 10 / 10 (**100%**) — semua variasi penulisan (`gku 2`, `gku1`, `labtek ozt`, `lt 2 labtek 2`) dipetakan tepat ke daftar `LOKASI_ANTAR`.
+- **Akurasi Ekstraksi Item Pesanan:** 10 / 10 (**100%**) — seluruh menu dan jumlah tertangkap tanpa halusinasi.
+- **Akurasi Penuh Seluruh Field (`pesanan`, `lokasiAntar`, `catatanKhusus`):** 8 / 10 (**80%**).
+- **Catatan Evaluasi:** Pada kasus #4, karena `catatanKhusus` wajib diisi di skema dan prompt belum menginstruksikan pengisian string kosong jika tidak ada catatan, model mengembalikan `"Tidak ada"`. Pada kasus #8, keterangan `"tanpa pare"` ikut terbawa ke nama pesanan alih-alih dipisahkan ke `catatanKhusus`.
+
+### Tangkapan Layar Kartu Saran AI
+
+<table align="center" border="1" rules="all" cellspacing="0" cellpadding="10" style="display: table; margin-left: auto; margin-right: auto; border-collapse: collapse; border: 1px solid #888;">
+  <thead>
+    <tr>
+      <th style="border: 1px solid #888; padding: 10px; text-align: center;">Kartu Saran AI di Layar Asisten</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td align="center" style="border: 1px solid #888; padding: 10px;">
+        <a href="docs/modul-9/kartu-saran-ai.png"><img src="docs/modul-9/kartu-saran-ai.png" alt="Tangkapan layar kartu saran AI dengan tombol Pakai dan Abaikan" width="720"></a>
+      </td>
+    </tr>
+  </tbody>
+</table>
+
 ## Panduan Menjalankan Project
 
 ### Menjalankan Aplikasi di Android Studio
