@@ -12,13 +12,14 @@ import kotlinx.serialization.json.Json
 class AsistenGemini(
     private val apiKey: String,
     private val client: HttpClient = buatClient(),
-    private val baseUrl: String = "https://generativelanguage.googleapis.com/v1beta"
+    private val baseUrl: String = "https://generativelanguage.googleapis.com/v1beta",
+    private val model: String = "gemini-flash-lite-latest"
 ) : AsistenPesanan {
 
     private val json = Json { ignoreUnknownKeys = true }
 
     override suspend fun sarankan(deskripsi: String): Result<SaranPesanan> = runCatching {
-        val url = "${baseUrl.trimEnd('/')}/models/gemini-2.5-flash:generateContent?key=$apiKey"
+        val url = "${baseUrl.trimEnd('/')}/models/$model:generateContent?key=$apiKey"
         val request = GeminiRequest(
             contents = listOf(Content(parts = listOf(Part(text = susunPrompt(deskripsi))))),
             generationConfig = GenerationConfig(
